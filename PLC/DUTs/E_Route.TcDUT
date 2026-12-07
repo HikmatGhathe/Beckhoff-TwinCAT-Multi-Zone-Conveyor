@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="E_Route" Id="{23A1962E-28D6-4D26-9D90-B5414F3484F0}">
+    <Declaration><![CDATA[TYPE E_Route :
+(
+    ROUTE_UNKNOWN := 0,
+    ROUTE_A := 1,
+    ROUTE_B := 2,
+    ROUTE_REJECT := 3
+);
+END_TYPE]]></Declaration>
+    <ObjectProperties />
+  </DUT>
+</TcPlcObject>

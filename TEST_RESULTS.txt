@@ -1,0 +1,7 @@
+PASS: three active zones; queued A/B/reject -> 1/1/1; unique IDs
+PASS: automatic A/B/reject stream, reaches three active, drains when disabled: (4, 4, 3)
+PASS: STOP pauses, START resumes same package
+PASS: jam blocks transfer, clearing resumes
+PASS: sensor failure causes timeout; RESET clears fault, packages and counters
+PASS: bounded queue, excess requests counted
+PASS: manual motor jog

@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_Simulation" Id="{7B4634E6-5337-4F47-9EF0-29B70D56A8E7}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_Simulation
+VAR_INPUT
+    xEnable : BOOL;
+    xRun : BOOL;
+    xReset : BOOL;
+    xZone1Ready : BOOL;
+    xAutoFeed : BOOL;
+    xAutoMix : BOOL;
+    tAutoFeedInterval : TIME := T#250MS;
+    eNextRoute : E_Route := E_Route.ROUTE_A;
+    xCreateObject : BOOL;
+    xJamActive : BOOL;
+    xSensorFailure : BOOL;
+    xMotor1Command : BOOL;
+    xMotor2Command : BOOL;
+    xMotor3Command : BOOL;
+    xDiverterACommand : BOOL;
+    xDiverterBCommand : BOOL;
+    xDiverterRejectCommand : BOOL;
+    xTransfer12 : BOOL;
+    xTransfer23 : BOOL;
+    xTransfer3 : BOOL;
+    tTravelTime : TIME := T#3S;
+END_VAR
+VAR_OUTPUT
+    xZone1Entry : BOOL;
+    xZone1Exit : BOOL;
+    xZone2Entry : BOOL;
+    xZone2Exit : BOOL;
+    xZone3Entry : BOOL;
+    xZone3Exit : BOOL;
+    xPackageZ1Slot1 : BOOL;
+    xPackageZ1Slot2 : BOOL;
+    xPackageZ1Slot3 : BOOL;
+    xPackageZ2Slot1 : BOOL;
+    xPackageZ2Slot2 : BOOL;
+    xPackageZ2Slot3 : BOOL;
+    xPackageZ3Slot1 : BOOL;
+    xPackageZ3Slot2 : BOOL;
+    xPackageZ3Slot3 : BOOL;
+    xBeltPhase : BOOL;
+    xMotor1Feedback : BOOL;
+    xMotor2Feedback : BOOL;
+    xMotor3Feedback : BOOL;
+    xDiverterAFeedback : BOOL;
+    xDiverterBFeedback : BOOL;
+    xDiverterRejectFeedback : BOOL;
+    xJamAlarm : BOOL;
+    xSensorFailureAlarm : BOOL;
+    axOccupied : ARRAY[1..3] OF BOOL;
+    aPackageId : ARRAY[1..3] OF UDINT;
+    aBarcode : ARRAY[1..3] OF STRING(32);
+    nActive : INT;
+    nPending : INT;
+    uQueueFull : UDINT;
+    xSpawned : BOOL;
+    xCompleted : BOOL;
+    sCompletedBarcode : STRING(32);
+END_VAR
+VAR
+    fbConveyorModel : FB_ConveyorSimulation;
+    tonDiverterA : TON;
+    tonDiverterB : TON;
+    tonDiverterReject : TON;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[fbConveyorModel(
+    xEnable := xEnable,
+    xRun := xRun,
+    xReset := xReset,
+    xZone1Ready := xZone1Ready,
+    xAutoFeed := xAutoFeed,
+    xAutoMix := xAutoMix,
+    tAutoFeedInterval := tAutoFeedInterval,
+    eNextRoute := eNextRoute,
+    xCreateObject := xCreateObject,
+    xMotor1 := xMotor1Command,
+    xMotor2 := xMotor2Command,
+    xMotor3 := xMotor3Command,
+    xTransfer12 := xTransfer12,
+    xTransfer23 := xTransfer23,
+    xTransfer3 := xTransfer3,
+    xSensorFailure := xSensorFailure,
+    tTravelTime := tTravelTime);
+
+tonDiverterA(IN := xEnable AND xDiverterACommand, PT := T#150MS);
+tonDiverterB(IN := xEnable AND xDiverterBCommand, PT := T#150MS);
+tonDiverterReject(IN := xEnable AND xDiverterRejectCommand, PT := T#150MS);
+
+xZone1Entry := fbConveyorModel.xZone1Entry;
+xZone1Exit := fbConveyorModel.xZone1Exit;
+xZone2Entry := fbConveyorModel.xZone2Entry;
+xZone2Exit := fbConveyorModel.xZone2Exit;
+xZone3Entry := fbConveyorModel.xZone3Entry;
+xZone3Exit := fbConveyorModel.xZone3Exit;
+xPackageZ1Slot1 := fbConveyorModel.xPackageZ1Slot1;
+xPackageZ1Slot2 := fbConveyorModel.xPackageZ1Slot2;
+xPackageZ1Slot3 := fbConveyorModel.xPackageZ1Slot3;
+xPackageZ2Slot1 := fbConveyorModel.xPackageZ2Slot1;
+xPackageZ2Slot2 := fbConveyorModel.xPackageZ2Slot2;
+xPackageZ2Slot3 := fbConveyorModel.xPackageZ2Slot3;
+xPackageZ3Slot1 := fbConveyorModel.xPackageZ3Slot1;
+xPackageZ3Slot2 := fbConveyorModel.xPackageZ3Slot2;
+xPackageZ3Slot3 := fbConveyorModel.xPackageZ3Slot3;
+xBeltPhase := fbConveyorModel.xBeltPhase;
+
+xMotor1Feedback := xEnable AND xMotor1Command;
+xMotor2Feedback := xEnable AND xMotor2Command;
+xMotor3Feedback := xEnable AND xMotor3Command;
+xDiverterAFeedback := tonDiverterA.Q AND xDiverterACommand;
+xDiverterBFeedback := tonDiverterB.Q AND xDiverterBCommand;
+xDiverterRejectFeedback := tonDiverterReject.Q AND xDiverterRejectCommand;
+xJamAlarm := xJamActive;
+xSensorFailureAlarm := xSensorFailure;
+axOccupied := fbConveyorModel.axOccupied;
+aPackageId := fbConveyorModel.aPackageId;
+aBarcode := fbConveyorModel.aBarcode;
+nActive := fbConveyorModel.nActive;
+nPending := fbConveyorModel.nPending;
+uQueueFull := fbConveyorModel.uQueueFull;
+xSpawned := fbConveyorModel.xSpawned;
+xCompleted := fbConveyorModel.xCompleted;
+sCompletedBarcode := fbConveyorModel.sCompletedBarcode;]]></ST>
+    </Implementation>
+    <ObjectProperties />
+  </POU>
+</TcPlcObject>

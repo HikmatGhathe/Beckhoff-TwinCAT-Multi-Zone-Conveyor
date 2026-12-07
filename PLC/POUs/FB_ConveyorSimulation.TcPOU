@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_ConveyorSimulation" Id="{E22DF50C-20DB-4F8B-83C7-913094F45DEB}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_ConveyorSimulation
+VAR_INPUT
+    xEnable : BOOL;
+    xRun : BOOL;
+    xReset : BOOL;
+    xZone1Ready : BOOL;
+    xAutoFeed : BOOL;
+    xAutoMix : BOOL;
+    tAutoFeedInterval : TIME := T#250MS;
+    eNextRoute : E_Route := E_Route.ROUTE_A;
+    xCreateObject : BOOL;
+    xMotor1 : BOOL;
+    xMotor2 : BOOL;
+    xMotor3 : BOOL;
+    xTransfer12 : BOOL;
+    xTransfer23 : BOOL;
+    xTransfer3 : BOOL;
+    xSensorFailure : BOOL;
+    tTravelTime : TIME := T#3S;
+END_VAR
+VAR_OUTPUT
+    xZone1Entry : BOOL;
+    xZone1Exit : BOOL;
+    xZone2Entry : BOOL;
+    xZone2Exit : BOOL;
+    xZone3Entry : BOOL;
+    xZone3Exit : BOOL;
+    xPackageZ1Slot1 : BOOL;
+    xPackageZ1Slot2 : BOOL;
+    xPackageZ1Slot3 : BOOL;
+    xPackageZ2Slot1 : BOOL;
+    xPackageZ2Slot2 : BOOL;
+    xPackageZ2Slot3 : BOOL;
+    xPackageZ3Slot1 : BOOL;
+    xPackageZ3Slot2 : BOOL;
+    xPackageZ3Slot3 : BOOL;
+    xBeltPhase : BOOL;
+    axOccupied : ARRAY[1..3] OF BOOL;
+    aPackageId : ARRAY[1..3] OF UDINT;
+    aBarcode : ARRAY[1..3] OF STRING(32);
+    nActive : INT;
+    nPending : INT;
+    uQueueFull : UDINT;
+    xSpawned : BOOL;
+    xCompleted : BOOL;
+    sCompletedBarcode : STRING(32);
+END_VAR
+VAR
+    aPhase : ARRAY[1..3] OF INT; // 0=empty, 1=entry, 2=travel, 3=exit
+    aTravel : ARRAY[1..3] OF TIME;
+    axMotor : ARRAY[1..3] OF BOOL;
+    aQueueId : ARRAY[1..8] OF UDINT;
+    aQueueBarcode : ARRAY[1..8] OF STRING(32);
+    uNextId : UDINT;
+    nMixRoute : INT;
+    n : INT;
+    j : INT;
+    xPreviousCreateObject : BOOL;
+    xCreateEdge : BOOL;
+    xAutoRequest : BOOL;
+    sNewBarcode : STRING(32);
+    tonAutoFeed : TON;
+    tonBeltPhase : TON;
+    xBeltPhaseInternal : BOOL;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[// Fixed 10 ms PLC cycle: independent, pauseable travel progress per zone.
+// A transfer pulse from MAIN is consumed on the following scan, downstream first.
+xCreateEdge := xCreateObject AND NOT xPreviousCreateObject;
+xPreviousCreateObject := xCreateObject;
+xSpawned := FALSE;
+xCompleted := FALSE;
+sCompletedBarcode := '';
+axMotor[1] := xMotor1;
+axMotor[2] := xMotor2;
+axMotor[3] := xMotor3;
+
+tonAutoFeed(IN := xEnable AND xRun AND NOT xReset AND xAutoFeed
+                  AND xZone1Ready AND (aPhase[1] = 0) AND (nPending = 0)
+                  AND NOT tonAutoFeed.Q,
+            PT := tAutoFeedInterval);
+xAutoRequest := tonAutoFeed.Q AND NOT xCreateEdge;
+tonBeltPhase(IN := xEnable AND NOT xReset AND (xMotor1 OR xMotor2 OR xMotor3)
+                  AND NOT tonBeltPhase.Q, PT := T#250MS);
+IF tonBeltPhase.Q THEN
+    xBeltPhaseInternal := NOT xBeltPhaseInternal;
+END_IF;
+
+IF NOT xEnable OR xReset THEN
+    FOR n := 1 TO 3 DO
+        aPhase[n] := 0;
+        aTravel[n] := T#0MS;
+        aPackageId[n] := UDINT#0;
+        aBarcode[n] := '';
+    END_FOR;
+    FOR n := 1 TO 8 DO
+        aQueueId[n] := UDINT#0;
+        aQueueBarcode[n] := '';
+    END_FOR;
+    nPending := 0;
+    uQueueFull := UDINT#0;
+    uNextId := UDINT#0;
+    nMixRoute := 0;
+ELSE
+    // Finish old transfers before admitting new packages. Never overwrite an occupied zone.
+    IF xTransfer3 AND (aPhase[3] = 3) THEN
+        xCompleted := TRUE;
+        sCompletedBarcode := aBarcode[3];
+        aPhase[3] := 0;
+        aTravel[3] := T#0MS;
+        aPackageId[3] := UDINT#0;
+        aBarcode[3] := '';
+    END_IF;
+    IF xTransfer23 AND (aPhase[2] = 3) AND (aPhase[3] = 0) THEN
+        aPhase[3] := 1;
+        aTravel[3] := T#0MS;
+        aPackageId[3] := aPackageId[2];
+        aBarcode[3] := aBarcode[2];
+        aPhase[2] := 0;
+        aTravel[2] := T#0MS;
+        aPackageId[2] := UDINT#0;
+        aBarcode[2] := '';
+    END_IF;
+    IF xTransfer12 AND (aPhase[1] = 3) AND (aPhase[2] = 0) THEN
+        aPhase[2] := 1;
+        aTravel[2] := T#0MS;
+        aPackageId[2] := aPackageId[1];
+        aBarcode[2] := aBarcode[1];
+        aPhase[1] := 0;
+        aTravel[1] := T#0MS;
+        aPackageId[1] := UDINT#0;
+        aBarcode[1] := '';
+    END_IF;
+
+    IF xRun THEN
+        // Each request snapshots its own barcode; changing the next route cannot reroute an existing box.
+        IF xCreateEdge OR xAutoRequest THEN
+            IF nPending < 8 THEN
+                IF xAutoRequest AND xAutoMix THEN
+                    CASE nMixRoute OF
+                        0: sNewBarcode := 'A';
+                        1: sNewBarcode := 'B';
+                    ELSE
+                        sNewBarcode := 'R';
+                    END_CASE;
+                    nMixRoute := (nMixRoute + 1) MOD 3;
+                ELSE
+                    CASE eNextRoute OF
+                        E_Route.ROUTE_A: sNewBarcode := 'A';
+                        E_Route.ROUTE_B: sNewBarcode := 'B';
+                        E_Route.ROUTE_REJECT: sNewBarcode := 'R';
+                    ELSE
+                        sNewBarcode := 'R';
+                    END_CASE;
+                END_IF;
+                uNextId := uNextId + UDINT#1;
+                nPending := nPending + 1;
+                aQueueId[nPending] := uNextId;
+                aQueueBarcode[nPending] := sNewBarcode;
+            ELSE
+                uQueueFull := uQueueFull + UDINT#1;
+            END_IF;
+        END_IF;
+
+        // A zone keeps its box until its motor runs and travel time has elapsed.
+        FOR n := 1 TO 3 DO
+            CASE aPhase[n] OF
+                1:
+                    IF axMotor[n] THEN
+                        aPhase[n] := 2;
+                    END_IF;
+                2:
+                    IF axMotor[n] THEN
+                        aTravel[n] := aTravel[n] + T#10MS;
+                        IF aTravel[n] >= tTravelTime THEN
+                            aPhase[n] := 3;
+                        END_IF;
+                    END_IF;
+            END_CASE;
+        END_FOR;
+
+        IF (aPhase[1] = 0) AND xZone1Ready AND (nPending > 0) THEN
+            aPhase[1] := 1;
+            aTravel[1] := T#0MS;
+            aPackageId[1] := aQueueId[1];
+            aBarcode[1] := aQueueBarcode[1];
+            FOR j := 1 TO 7 DO
+                aQueueId[j] := aQueueId[j+1];
+                aQueueBarcode[j] := aQueueBarcode[j+1];
+            END_FOR;
+            aQueueId[8] := UDINT#0;
+            aQueueBarcode[8] := '';
+            nPending := nPending - 1;
+            xSpawned := TRUE;
+        END_IF;
+    END_IF;
+END_IF;
+
+nActive := 0;
+FOR n := 1 TO 3 DO
+    axOccupied[n] := (aPhase[n] <> 0);
+    IF axOccupied[n] THEN nActive := nActive + 1; END_IF;
+END_FOR;
+xZone1Entry := (aPhase[1] = 1) AND NOT xSensorFailure;
+xZone1Exit := (aPhase[1] = 3) AND NOT xSensorFailure;
+xPackageZ1Slot1 := (aPhase[1] = 1) OR ((aPhase[1] = 2) AND (aTravel[1] < T#1S));
+xPackageZ1Slot2 := (aPhase[1] = 2) AND (aTravel[1] >= T#1S) AND (aTravel[1] < T#2S);
+xPackageZ1Slot3 := (aPhase[1] = 3) OR ((aPhase[1] = 2) AND (aTravel[1] >= T#2S));
+xZone2Entry := (aPhase[2] = 1) AND NOT xSensorFailure;
+xZone2Exit := (aPhase[2] = 3) AND NOT xSensorFailure;
+xPackageZ2Slot1 := (aPhase[2] = 1) OR ((aPhase[2] = 2) AND (aTravel[2] < T#1S));
+xPackageZ2Slot2 := (aPhase[2] = 2) AND (aTravel[2] >= T#1S) AND (aTravel[2] < T#2S);
+xPackageZ2Slot3 := (aPhase[2] = 3) OR ((aPhase[2] = 2) AND (aTravel[2] >= T#2S));
+xZone3Entry := (aPhase[3] = 1) AND NOT xSensorFailure;
+xZone3Exit := (aPhase[3] = 3) AND NOT xSensorFailure;
+xPackageZ3Slot1 := (aPhase[3] = 1) OR ((aPhase[3] = 2) AND (aTravel[3] < T#1S));
+xPackageZ3Slot2 := (aPhase[3] = 2) AND (aTravel[3] >= T#1S) AND (aTravel[3] < T#2S);
+xPackageZ3Slot3 := (aPhase[3] = 3) OR ((aPhase[3] = 2) AND (aTravel[3] >= T#2S));
+xBeltPhase := xBeltPhaseInternal AND xEnable AND NOT xReset;]]></ST>
+    </Implementation>
+    <ObjectProperties />
+  </POU>
+</TcPlcObject>

@@ -1,0 +1,333 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="MAIN" Id="{65CB293E-310A-4398-83A9-5BCE303AC1F0}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM MAIN
+VAR
+    fbZone1 : FB_ZoneControl;
+    fbZone2 : FB_ZoneControl;
+    fbZone3 : FB_ZoneControl;
+    fbBarcodeRouter : FB_BarcodeRouter;
+    fbDiverter : FB_DiverterControl;
+    fbSimulation : FB_Simulation;
+    xSystemRunLatch : BOOL;
+    xZoneEnable : BOOL;
+    xSimRun : BOOL;
+    sCompletedBarcode : STRING(32);
+    xZone1Entry : BOOL;
+    xZone1Exit : BOOL;
+    xZone2Entry : BOOL;
+    xZone2Exit : BOOL;
+    xZone3Entry : BOOL;
+    xZone3Exit : BOOL;
+    xPreviousJamButton : BOOL;
+    xPreviousSensorFailureButton : BOOL;
+    xBarcodeScanPulse : BOOL;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF g_xReset THEN
+    xSystemRunLatch := FALSE;
+ELSIF g_xStop THEN
+    xSystemRunLatch := FALSE;
+ELSIF g_xStart THEN
+    xSystemRunLatch := TRUE;
+END_IF;
+
+IF g_xJamToggleButton AND NOT xPreviousJamButton THEN
+    g_xSimJamActive := NOT g_xSimJamActive;
+END_IF;
+xPreviousJamButton := g_xJamToggleButton;
+
+IF g_xSensorFailureToggleButton AND NOT xPreviousSensorFailureButton THEN
+    g_xSimSensorFailureActive := NOT g_xSimSensorFailureActive;
+END_IF;
+xPreviousSensorFailureButton := g_xSensorFailureToggleButton;
+
+// Do not change to manual while simulated packages are on the belt or queued.
+g_xSimCanSelectManual := (fbSimulation.nActive = 0) AND (fbSimulation.nPending = 0);
+IF g_xReset AND g_xSimulationMode THEN
+    g_xSimJamActive := FALSE;
+    g_xSimSensorFailureActive := FALSE;
+    g_sSimLastSortedBarcode := '';
+END_IF;
+IF g_xSelectAutoButton THEN
+    g_eOperatingMode := E_OperatingMode.MODE_AUTO;
+ELSIF g_xSelectManualButton AND (NOT g_xSimulationMode OR g_xSimCanSelectManual) THEN
+    g_eOperatingMode := E_OperatingMode.MODE_MANUAL;
+END_IF;
+
+xBarcodeScanPulse := g_xBarcodeScanValid;
+IF g_xRouteAButton THEN
+    g_sBarcode := 'A';
+    g_eManualRoute := E_Route.ROUTE_A;
+    xBarcodeScanPulse := TRUE;
+ELSIF g_xRouteBButton THEN
+    g_sBarcode := 'B';
+    g_eManualRoute := E_Route.ROUTE_B;
+    xBarcodeScanPulse := TRUE;
+ELSIF g_xRouteRejectButton THEN
+    g_sBarcode := 'R';
+    g_eManualRoute := E_Route.ROUTE_REJECT;
+    xBarcodeScanPulse := TRUE;
+END_IF;
+
+xSimRun := xSystemRunLatch AND NOT g_xStop AND NOT g_xReset AND NOT g_xSystemFault
+           AND (g_eOperatingMode = E_OperatingMode.MODE_AUTO);
+fbSimulation(
+    xEnable := g_xSimulationMode,
+    xRun := xSimRun,
+    xReset := g_xReset,
+    xZone1Ready := fbZone1.xReadyToReceive,
+    xAutoFeed := g_xSimAutoFeed,
+    xAutoMix := g_xSimAutoMix,
+    tAutoFeedInterval := g_tSimAutoFeedInterval,
+    eNextRoute := g_eManualRoute,
+    xCreateObject := g_xSimCreateObject OR g_xFeedRequest,
+    xJamActive := g_xSimJamActive,
+    xSensorFailure := g_xSimSensorFailureActive,
+    xMotor1Command := g_xDO_Zone1Motor,
+    xMotor2Command := g_xDO_Zone2Motor,
+    xMotor3Command := g_xDO_Zone3Motor,
+    xDiverterACommand := g_xDO_DiverterA,
+    xDiverterBCommand := g_xDO_DiverterB,
+    xDiverterRejectCommand := g_xDO_DiverterReject,
+    xTransfer12 := g_xTransfer12,
+    xTransfer23 := g_xTransfer23,
+    xTransfer3 := g_xTransfer3);
+
+IF g_xSimulationMode THEN
+    xZone1Entry := fbSimulation.xZone1Entry;
+    xZone1Exit := fbSimulation.xZone1Exit;
+    xZone2Entry := fbSimulation.xZone2Entry;
+    xZone2Exit := fbSimulation.xZone2Exit;
+    xZone3Entry := fbSimulation.xZone3Entry;
+    xZone3Exit := fbSimulation.xZone3Exit;
+ELSE
+    xZone1Entry := g_xDI_Zone1Entry;
+    xZone1Exit := g_xDI_Zone1Exit;
+    xZone2Entry := g_xDI_Zone2Entry;
+    xZone2Exit := g_xDI_Zone2Exit;
+    xZone3Entry := g_xDI_Zone3Entry;
+    xZone3Exit := g_xDI_Zone3Exit;
+END_IF;
+
+IF g_xSimulationMode THEN
+    // Decode the barcode of the package actually in zone 3, not the next-package selector.
+    fbBarcodeRouter(sBarcode := fbSimulation.aBarcode[3],
+                    xScanValid := fbSimulation.axOccupied[3],
+                    xClearRoute := NOT fbSimulation.axOccupied[3]);
+ELSE
+    fbBarcodeRouter(sBarcode := g_sBarcode, xScanValid := xBarcodeScanPulse,
+                    xClearRoute := fbZone3.xTransferPulse);
+END_IF;
+
+xZoneEnable := (xSystemRunLatch OR (g_eOperatingMode = E_OperatingMode.MODE_MANUAL))
+               AND NOT g_xStop
+               AND NOT g_xReset
+               AND NOT g_xSystemFault;
+
+fbZone1(
+    xEnable := xZoneEnable,
+    xHoldWhenDisabled := g_xSimulationMode,
+    xReset := g_xReset,
+    xManualMode := (g_eOperatingMode = E_OperatingMode.MODE_MANUAL),
+    xManualRun := g_xManualZone1Run,
+    xLoadRequest := (g_xSimulationMode AND fbSimulation.xSpawned)
+                    OR (NOT g_xSimulationMode AND (g_xFeedRequest OR g_xSimCreateObject)),
+    xEntrySensor := xZone1Entry,
+    xExitSensor := xZone1Exit,
+    xDownstreamReady := fbZone2.xReadyToReceive
+                        AND NOT (g_xSimulationMode AND (g_xSimJamActive OR fbSimulation.axOccupied[2])),
+    xRouteReady := TRUE);
+
+fbZone2(
+    xEnable := xZoneEnable,
+    xHoldWhenDisabled := g_xSimulationMode,
+    xReset := g_xReset,
+    xManualMode := (g_eOperatingMode = E_OperatingMode.MODE_MANUAL),
+    xManualRun := g_xManualZone2Run,
+    xLoadRequest := fbZone1.xTransferPulse,
+    xEntrySensor := xZone2Entry,
+    xExitSensor := xZone2Exit,
+    xDownstreamReady := fbZone3.xReadyToReceive
+                        AND NOT (g_xSimulationMode AND (g_xSimJamActive OR fbSimulation.axOccupied[3])),
+    xRouteReady := TRUE);
+
+fbZone3(
+    xEnable := xZoneEnable,
+    xHoldWhenDisabled := g_xSimulationMode,
+    xReset := g_xReset,
+    xManualMode := (g_eOperatingMode = E_OperatingMode.MODE_MANUAL),
+    xManualRun := g_xManualZone3Run,
+    xLoadRequest := fbZone2.xTransferPulse,
+    xEntrySensor := xZone3Entry,
+    xExitSensor := xZone3Exit,
+    xDownstreamReady := NOT (g_xSimulationMode AND g_xSimJamActive),
+    xRouteReady := fbDiverter.xReadyToRelease);
+
+fbDiverter(
+    xEnable := xZoneEnable,
+    xReset := g_xReset,
+    xObjectAtGate := fbZone3.xTransferRequest,
+    xRouteValid := fbBarcodeRouter.xRouteValid,
+    eRequestedRoute := fbBarcodeRouter.eRoute,
+    xManualMode := (g_eOperatingMode = E_OperatingMode.MODE_MANUAL),
+    xManualRequest := g_xManualDiverterRequest,
+    eManualRoute := g_eManualRoute);
+
+g_xSystemFault := fbZone1.xFault OR fbZone2.xFault OR fbZone3.xFault OR fbDiverter.xFault;
+IF g_xSystemFault THEN
+    xSystemRunLatch := FALSE;
+END_IF;
+
+IF g_xReset THEN
+    g_uSortedA := 0;
+    g_uSortedB := 0;
+    g_uSortedReject := 0;
+ELSIF g_xSimulationMode AND fbSimulation.xCompleted THEN
+    sCompletedBarcode := fbSimulation.sCompletedBarcode;
+    g_sSimLastSortedBarcode := sCompletedBarcode;
+    IF sCompletedBarcode = 'A' THEN
+        g_uSortedA := g_uSortedA + UDINT#1;
+    ELSIF sCompletedBarcode = 'B' THEN
+        g_uSortedB := g_uSortedB + UDINT#1;
+    ELSE
+        g_uSortedReject := g_uSortedReject + UDINT#1;
+    END_IF;
+ELSIF NOT g_xSimulationMode AND fbZone3.xTransferPulse THEN
+    CASE fbBarcodeRouter.eRoute OF
+        E_Route.ROUTE_A:
+            g_uSortedA := g_uSortedA + UDINT#1;
+        E_Route.ROUTE_B:
+            g_uSortedB := g_uSortedB + UDINT#1;
+        E_Route.ROUTE_REJECT:
+            g_uSortedReject := g_uSortedReject + UDINT#1;
+    END_CASE;
+END_IF;
+
+CASE fbZone1.eState OF
+    E_ZoneState.ZONE_DISABLED: g_sZone1State := 'STOPPED';
+    E_ZoneState.ZONE_IDLE: g_sZone1State := 'IDLE';
+    E_ZoneState.ZONE_LOADING: g_sZone1State := 'LOADING';
+    E_ZoneState.ZONE_TRANSPORTING: g_sZone1State := 'TRANSPORT';
+    E_ZoneState.ZONE_WAIT_TRANSFER: g_sZone1State := 'WAIT XFER';
+    E_ZoneState.ZONE_FAULT: g_sZone1State := 'FAULT';
+END_CASE;
+CASE fbZone2.eState OF
+    E_ZoneState.ZONE_DISABLED: g_sZone2State := 'STOPPED';
+    E_ZoneState.ZONE_IDLE: g_sZone2State := 'IDLE';
+    E_ZoneState.ZONE_LOADING: g_sZone2State := 'LOADING';
+    E_ZoneState.ZONE_TRANSPORTING: g_sZone2State := 'TRANSPORT';
+    E_ZoneState.ZONE_WAIT_TRANSFER: g_sZone2State := 'WAIT XFER';
+    E_ZoneState.ZONE_FAULT: g_sZone2State := 'FAULT';
+END_CASE;
+CASE fbZone3.eState OF
+    E_ZoneState.ZONE_DISABLED: g_sZone3State := 'STOPPED';
+    E_ZoneState.ZONE_IDLE: g_sZone3State := 'IDLE';
+    E_ZoneState.ZONE_LOADING: g_sZone3State := 'LOADING';
+    E_ZoneState.ZONE_TRANSPORTING: g_sZone3State := 'TRANSPORT';
+    E_ZoneState.ZONE_WAIT_TRANSFER: g_sZone3State := 'WAIT XFER';
+    E_ZoneState.ZONE_FAULT: g_sZone3State := 'FAULT';
+END_CASE;
+CASE g_eOperatingMode OF
+    E_OperatingMode.MODE_AUTO: g_sOperatingMode := 'AUTO';
+    E_OperatingMode.MODE_MANUAL: g_sOperatingMode := 'MANUAL';
+END_CASE;
+IF g_xSimulationMode THEN
+    IF g_xSimAutoFeed AND g_xSimAutoMix THEN
+        g_sRouteStatus := 'AUTO A/B/R';
+    ELSE
+        CASE g_eManualRoute OF
+            E_Route.ROUTE_A: g_sRouteStatus := 'NEXT A';
+            E_Route.ROUTE_B: g_sRouteStatus := 'NEXT B';
+        ELSE
+            g_sRouteStatus := 'NEXT REJECT';
+        END_CASE;
+    END_IF;
+    // Dashboard barcode displays actual box at the scan station (zone 2).
+    g_sBarcode := fbSimulation.aBarcode[2];
+ELSE
+CASE fbBarcodeRouter.eRoute OF
+    E_Route.ROUTE_A: g_sRouteStatus := 'ROUTE A';
+    E_Route.ROUTE_B: g_sRouteStatus := 'ROUTE B';
+    E_Route.ROUTE_REJECT: g_sRouteStatus := 'REJECT';
+ELSE
+    g_sRouteStatus := 'NO ROUTE';
+END_CASE;
+END_IF;
+
+g_xSystemRunning := xSystemRunLatch AND NOT g_xSystemFault;
+IF g_xSystemFault THEN
+    g_sSystemStatus := 'FAULT';
+ELSIF g_xSystemRunning THEN
+    g_sSystemStatus := 'RUNNING';
+ELSE
+    g_sSystemStatus := 'STOPPED';
+END_IF;
+g_xAlarmJam := fbSimulation.xJamAlarm;
+g_xAlarmSensorFailure := fbSimulation.xSensorFailureAlarm;
+g_xAlarmSystemFault := g_xSystemFault;
+g_xAlarmActive := g_xAlarmJam OR g_xAlarmSensorFailure OR g_xAlarmSystemFault;
+g_xDO_Zone1Motor := fbZone1.xMotor AND NOT g_xStop AND NOT g_xSystemFault;
+g_xDO_Zone2Motor := fbZone2.xMotor AND NOT g_xStop AND NOT g_xSystemFault;
+g_xDO_Zone3Motor := fbZone3.xMotor AND NOT g_xStop AND NOT g_xSystemFault;
+g_xDO_DiverterA := fbDiverter.xSolenoidA AND NOT g_xStop AND NOT g_xSystemFault;
+g_xDO_DiverterB := fbDiverter.xSolenoidB AND NOT g_xStop AND NOT g_xSystemFault;
+g_xDO_DiverterReject := fbDiverter.xSolenoidReject AND NOT g_xStop AND NOT g_xSystemFault;
+g_xTransfer12 := fbZone1.xTransferPulse AND NOT g_xStop AND NOT g_xSystemFault;
+g_xTransfer23 := fbZone2.xTransferPulse AND NOT g_xStop AND NOT g_xSystemFault;
+g_xTransfer3 := fbZone3.xTransferPulse AND NOT g_xStop AND NOT g_xSystemFault;
+g_eZone1State := fbZone1.eState;
+g_eZone2State := fbZone2.eState;
+g_eZone3State := fbZone3.eState;
+g_eSelectedRoute := fbBarcodeRouter.eRoute;
+g_xVisZone1Entry := xZone1Entry;
+g_xVisZone1Exit := xZone1Exit;
+g_xVisZone2Entry := xZone2Entry;
+g_xVisZone2Exit := xZone2Exit;
+g_xVisZone3Entry := xZone3Entry;
+g_xVisZone3Exit := xZone3Exit;
+g_xPkgZ1Slot1 := fbSimulation.xPackageZ1Slot1;
+g_xPkgZ1Slot2 := fbSimulation.xPackageZ1Slot2;
+g_xPkgZ1Slot3 := fbSimulation.xPackageZ1Slot3;
+g_xPkgZ2Slot1 := fbSimulation.xPackageZ2Slot1;
+g_xPkgZ2Slot2 := fbSimulation.xPackageZ2Slot2;
+g_xPkgZ2Slot3 := fbSimulation.xPackageZ2Slot3;
+g_xPkgZ3Slot1 := fbSimulation.xPackageZ3Slot1;
+g_xPkgZ3Slot2 := fbSimulation.xPackageZ3Slot2;
+g_xPkgZ3Slot3 := fbSimulation.xPackageZ3Slot3;
+g_xBelt1StripeA := g_xDO_Zone1Motor AND fbSimulation.xBeltPhase;
+g_xBelt1StripeB := g_xDO_Zone1Motor AND NOT fbSimulation.xBeltPhase;
+g_xBelt2StripeA := g_xDO_Zone2Motor AND fbSimulation.xBeltPhase;
+g_xBelt2StripeB := g_xDO_Zone2Motor AND NOT fbSimulation.xBeltPhase;
+g_xBelt3StripeA := g_xDO_Zone3Motor AND fbSimulation.xBeltPhase;
+g_xBelt3StripeB := g_xDO_Zone3Motor AND NOT fbSimulation.xBeltPhase;
+g_xSimMotor1Feedback := fbSimulation.xMotor1Feedback;
+g_xSimMotor2Feedback := fbSimulation.xMotor2Feedback;
+g_xSimMotor3Feedback := fbSimulation.xMotor3Feedback;
+g_xSimDiverterAFeedback := fbSimulation.xDiverterAFeedback;
+g_xSimDiverterBFeedback := fbSimulation.xDiverterBFeedback;
+g_xSimDiverterRejectFeedback := fbSimulation.xDiverterRejectFeedback;
+
+// Diagnostics in GVL_IO online view. Array index = conveyor zone (1..3).
+g_nSimActivePackages := fbSimulation.nActive;
+g_nSimPendingPackages := fbSimulation.nPending;
+g_uSimQueueFull := fbSimulation.uQueueFull;
+g_aSimPackageId := fbSimulation.aPackageId;
+g_aSimBarcode := fbSimulation.aBarcode;
+g_xSimCanSelectManual := (fbSimulation.nActive = 0) AND (fbSimulation.nPending = 0);
+// Consume one-shot simulated operator commands, including PLC Write Values fallback.
+IF g_xSimulationMode THEN
+    g_xStart := FALSE;
+g_xStop := FALSE;
+g_xReset := FALSE;
+g_xSimCreateObject := FALSE;
+g_xSelectAutoButton := FALSE;
+g_xSelectManualButton := FALSE;
+g_xRouteAButton := FALSE;
+g_xRouteBButton := FALSE;
+g_xRouteRejectButton := FALSE;
+END_IF;]]></ST>
+    </Implementation>
+    <ObjectProperties />
+  </POU>
+</TcPlcObject>

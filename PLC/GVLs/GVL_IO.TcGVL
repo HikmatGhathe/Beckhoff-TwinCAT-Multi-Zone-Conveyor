@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <GVL Name="GVL_IO" Id="{BB9B1C99-4D47-4EE1-80D1-1D11D33AB164}">
+    <Declaration><![CDATA[VAR_GLOBAL
+    g_xStart : BOOL;
+    g_xStop : BOOL;
+    g_xReset : BOOL;
+    g_eOperatingMode : E_OperatingMode := E_OperatingMode.MODE_AUTO;
+
+    g_xSimulationMode : BOOL := TRUE;
+    g_xSimCreateObject : BOOL;
+    g_xSimAutoFeed : BOOL := FALSE;
+    g_xSimAutoMix : BOOL := TRUE; // automatic A/B/R sequence
+    g_tSimAutoFeedInterval : TIME := T#250MS;
+    g_nSimActivePackages : INT;
+    g_nSimPendingPackages : INT;
+    g_uSimQueueFull : UDINT;
+    g_aSimPackageId : ARRAY[1..3] OF UDINT;
+    g_aSimBarcode : ARRAY[1..3] OF STRING(32);
+    g_sSimLastSortedBarcode : STRING(32);
+    g_xSimCanSelectManual : BOOL;
+    g_xFeedRequest : BOOL;
+    g_xManualZone1Run : BOOL;
+    g_xManualZone2Run : BOOL;
+    g_xManualZone3Run : BOOL;
+    g_xManualDiverterRequest : BOOL;
+    g_eManualRoute : E_Route := E_Route.ROUTE_A;
+    g_xSelectAutoButton : BOOL;
+    g_xSelectManualButton : BOOL;
+    g_xJamToggleButton : BOOL;
+    g_xSensorFailureToggleButton : BOOL;
+    g_xRouteAButton : BOOL;
+    g_xRouteBButton : BOOL;
+    g_xRouteRejectButton : BOOL;
+
+    g_xSimJamActive : BOOL;
+    g_xSimSensorFailureActive : BOOL;
+
+    g_sBarcode : STRING(32);
+    g_xBarcodeScanValid : BOOL;
+
+    g_xDI_Zone1Entry : BOOL;
+    g_xDI_Zone1Exit : BOOL;
+    g_xDI_Zone2Entry : BOOL;
+    g_xDI_Zone2Exit : BOOL;
+    g_xDI_Zone3Entry : BOOL;
+    g_xDI_Zone3Exit : BOOL;
+
+    g_xDO_Zone1Motor : BOOL;
+    g_xDO_Zone2Motor : BOOL;
+    g_xDO_Zone3Motor : BOOL;
+    g_xDO_DiverterA : BOOL;
+    g_xDO_DiverterB : BOOL;
+    g_xDO_DiverterReject : BOOL;
+
+    g_xTransfer12 : BOOL;
+    g_xTransfer23 : BOOL;
+    g_xTransfer3 : BOOL;
+    g_eZone1State : E_ZoneState;
+    g_eZone2State : E_ZoneState;
+    g_eZone3State : E_ZoneState;
+    g_eSelectedRoute : E_Route;
+    g_xSystemRunning : BOOL;
+    g_xSystemFault : BOOL;
+
+    g_xAlarmJam : BOOL;
+    g_xAlarmSensorFailure : BOOL;
+    g_xAlarmSystemFault : BOOL;
+    g_xAlarmActive : BOOL;
+    g_uSortedA : UDINT;
+    g_uSortedB : UDINT;
+    g_uSortedReject : UDINT;
+    g_sZone1State : STRING(20);
+    g_sZone2State : STRING(20);
+    g_sZone3State : STRING(20);
+    g_sOperatingMode : STRING(12);
+    g_sSystemStatus : STRING(16);
+    g_sRouteStatus : STRING(16);
+
+    g_xVisZone1Entry : BOOL;
+    g_xVisZone1Exit : BOOL;
+    g_xVisZone2Entry : BOOL;
+    g_xVisZone2Exit : BOOL;
+    g_xVisZone3Entry : BOOL;
+    g_xVisZone3Exit : BOOL;
+    g_xPkgZ1Slot1 : BOOL;
+    g_xPkgZ1Slot2 : BOOL;
+    g_xPkgZ1Slot3 : BOOL;
+    g_xPkgZ2Slot1 : BOOL;
+    g_xPkgZ2Slot2 : BOOL;
+    g_xPkgZ2Slot3 : BOOL;
+    g_xPkgZ3Slot1 : BOOL;
+    g_xPkgZ3Slot2 : BOOL;
+    g_xPkgZ3Slot3 : BOOL;
+    g_xBelt1StripeA : BOOL;
+    g_xBelt1StripeB : BOOL;
+    g_xBelt2StripeA : BOOL;
+    g_xBelt2StripeB : BOOL;
+    g_xBelt3StripeA : BOOL;
+    g_xBelt3StripeB : BOOL;
+    g_xSimMotor1Feedback : BOOL;
+    g_xSimMotor2Feedback : BOOL;
+    g_xSimMotor3Feedback : BOOL;
+    g_xSimDiverterAFeedback : BOOL;
+    g_xSimDiverterBFeedback : BOOL;
+    g_xSimDiverterRejectFeedback : BOOL;
+END_VAR]]></Declaration>
+    <ObjectProperties />
+  </GVL>
+</TcPlcObject>

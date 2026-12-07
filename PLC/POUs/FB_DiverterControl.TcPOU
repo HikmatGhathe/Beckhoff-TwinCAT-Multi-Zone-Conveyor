@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_DiverterControl" Id="{B1FD09E7-47AC-4194-B2DC-1630C6870F58}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_DiverterControl
+VAR_INPUT
+    xEnable : BOOL;
+    xReset : BOOL;
+    xObjectAtGate : BOOL;
+    xRouteValid : BOOL;
+    eRequestedRoute : E_Route;
+    xManualMode : BOOL;
+    xManualRequest : BOOL;
+    eManualRoute : E_Route;
+    tActuationTime : TIME := T#250MS;
+    tRouteTimeout : TIME := T#5S;
+END_VAR
+VAR_OUTPUT
+    xSolenoidA : BOOL;
+    xSolenoidB : BOOL;
+    xSolenoidReject : BOOL;
+    xReadyToRelease : BOOL;
+    xFault : BOOL;
+    eActiveRoute : E_Route := E_Route.ROUTE_UNKNOWN;
+END_VAR
+VAR
+    tonActuation : TON;
+    tonRouteTimeout : TON;
+    xRouteCommandValid : BOOL;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[xRouteCommandValid := FALSE;
+eActiveRoute := E_Route.ROUTE_UNKNOWN;
+IF xManualMode AND xManualRequest THEN
+    eActiveRoute := eManualRoute;
+    xRouteCommandValid := (eManualRoute <> E_Route.ROUTE_UNKNOWN);
+ELSIF xObjectAtGate AND xRouteValid THEN
+    eActiveRoute := eRequestedRoute;
+    xRouteCommandValid := (eRequestedRoute <> E_Route.ROUTE_UNKNOWN);
+END_IF;
+
+tonActuation(IN := xEnable AND xRouteCommandValid, PT := tActuationTime);
+tonRouteTimeout(IN := xEnable AND xObjectAtGate AND NOT xRouteValid, PT := tRouteTimeout);
+
+xSolenoidA := FALSE;
+xSolenoidB := FALSE;
+xSolenoidReject := FALSE;
+xReadyToRelease := FALSE;
+
+IF xReset THEN
+    xFault := FALSE;
+END_IF;
+
+IF tonRouteTimeout.Q THEN
+    xFault := TRUE;
+END_IF;
+
+IF xEnable AND NOT xFault AND xRouteCommandValid THEN
+    CASE eActiveRoute OF
+        E_Route.ROUTE_A:
+            xSolenoidA := TRUE;
+        E_Route.ROUTE_B:
+            xSolenoidB := TRUE;
+        E_Route.ROUTE_REJECT:
+            xSolenoidReject := TRUE;
+    ELSE
+        xFault := TRUE;
+    END_CASE;
+
+    IF xManualMode AND xManualRequest THEN
+        xReadyToRelease := TRUE;
+    ELSE
+        xReadyToRelease := tonActuation.Q;
+    END_IF;
+END_IF;]]></ST>
+    </Implementation>
+    <ObjectProperties />
+  </POU>
+</TcPlcObject>

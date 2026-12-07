@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <DUT Name="E_SimulationState" Id="{3C24E2D6-D390-4B41-A257-A1D79D183A8E}">
+    <Declaration><![CDATA[TYPE E_SimulationState :
+(
+    SIM_IDLE := 0,
+    SIM_ZONE1_ENTRY := 1,
+    SIM_ZONE1_TRAVEL := 2,
+    SIM_ZONE1_EXIT := 3,
+    SIM_ZONE2_ENTRY := 4,
+    SIM_ZONE2_TRAVEL := 5,
+    SIM_ZONE2_EXIT := 6,
+    SIM_ZONE3_ENTRY := 7,
+    SIM_ZONE3_TRAVEL := 8,
+    SIM_ZONE3_EXIT := 9
+);
+END_TYPE]]></Declaration>
+    <ObjectProperties />
+  </DUT>
+</TcPlcObject>

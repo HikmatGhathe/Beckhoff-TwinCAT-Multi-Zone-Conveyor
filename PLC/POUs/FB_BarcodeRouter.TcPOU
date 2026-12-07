@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_BarcodeRouter" Id="{91E2AD02-FB2B-4141-A6D5-B8A60A4497B6}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_BarcodeRouter
+VAR_INPUT
+    sBarcode : STRING(32);
+    xScanValid : BOOL;
+    xClearRoute : BOOL;
+END_VAR
+VAR_OUTPUT
+    eRoute : E_Route := E_Route.ROUTE_UNKNOWN;
+    xRouteValid : BOOL;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF xClearRoute THEN
+    xRouteValid := FALSE;
+    eRoute := E_Route.ROUTE_UNKNOWN;
+ELSIF xScanValid THEN
+    IF sBarcode = 'A' THEN
+        eRoute := E_Route.ROUTE_A;
+        xRouteValid := TRUE;
+    ELSIF sBarcode = 'B' THEN
+        eRoute := E_Route.ROUTE_B;
+        xRouteValid := TRUE;
+    ELSIF sBarcode = 'R' THEN
+        eRoute := E_Route.ROUTE_REJECT;
+        xRouteValid := TRUE;
+    ELSE
+        eRoute := E_Route.ROUTE_UNKNOWN;
+        xRouteValid := FALSE;
+    END_IF;
+END_IF;]]></ST>
+    </Implementation>
+    <ObjectProperties />
+  </POU>
+</TcPlcObject>

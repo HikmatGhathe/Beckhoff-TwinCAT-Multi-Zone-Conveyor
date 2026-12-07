@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.12">
+  <POU Name="FB_ZoneControl" Id="{6CF78B26-45BB-4E37-8EF7-6B83C0209AE5}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_ZoneControl
+VAR_INPUT
+    xEnable : BOOL;
+    xHoldWhenDisabled : BOOL;
+    xReset : BOOL;
+    xManualMode : BOOL;
+    xManualRun : BOOL;
+    xLoadRequest : BOOL;
+    xEntrySensor : BOOL;
+    xExitSensor : BOOL;
+    xDownstreamReady : BOOL;
+    xRouteReady : BOOL;
+    tLoadingTimeout : TIME := T#5S;
+    tTransportTimeout : TIME := T#15S;
+END_VAR
+VAR_OUTPUT
+    xMotor : BOOL;
+    xReadyToReceive : BOOL;
+    xTransferRequest : BOOL;
+    xTransferPulse : BOOL;
+    xFault : BOOL;
+    eState : E_ZoneState := E_ZoneState.ZONE_DISABLED;
+END_VAR
+VAR
+    tonLoading : TON;
+    tonTransport : TON;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[      tonLoading(IN := xEnable AND NOT xReset AND (eState = E_ZoneState.ZONE_LOADING), PT := tLoadingTimeout);
+      tonTransport(IN := xEnable AND NOT xReset AND (eState = E_ZoneState.ZONE_TRANSPORTING), PT := tTransportTimeout);
+
+xMotor := FALSE;
+xReadyToReceive := FALSE;
+xTransferRequest := FALSE;
+xTransferPulse := FALSE;
+
+IF xReset THEN
+    xFault := FALSE;
+    eState := E_ZoneState.ZONE_DISABLED;
+END_IF;
+
+IF xManualMode THEN
+    IF xEnable AND NOT xFault THEN
+        xMotor := xManualRun;
+        eState := E_ZoneState.ZONE_IDLE;
+    ELSE
+        eState := E_ZoneState.ZONE_DISABLED;
+    END_IF;
+ELSE
+    IF NOT xEnable THEN
+        IF NOT xHoldWhenDisabled OR xReset THEN
+            eState := E_ZoneState.ZONE_DISABLED;
+        END_IF;
+    ELSIF xFault THEN
+        eState := E_ZoneState.ZONE_FAULT;
+    ELSE
+        CASE eState OF
+            E_ZoneState.ZONE_DISABLED:
+                eState := E_ZoneState.ZONE_IDLE;
+
+            E_ZoneState.ZONE_IDLE:
+                xReadyToReceive := TRUE;
+                IF xEntrySensor THEN
+                    eState := E_ZoneState.ZONE_TRANSPORTING;
+                ELSIF xLoadRequest THEN
+                    eState := E_ZoneState.ZONE_LOADING;
+                END_IF;
+
+            E_ZoneState.ZONE_LOADING:
+                xMotor := TRUE;
+                IF xEntrySensor THEN
+                    eState := E_ZoneState.ZONE_TRANSPORTING;
+                ELSIF tonLoading.Q THEN
+                    xFault := TRUE;
+                    eState := E_ZoneState.ZONE_FAULT;
+                END_IF;
+
+            E_ZoneState.ZONE_TRANSPORTING:
+                xMotor := TRUE;
+                IF xExitSensor THEN
+                    eState := E_ZoneState.ZONE_WAIT_TRANSFER;
+                ELSIF tonTransport.Q THEN
+                    xFault := TRUE;
+                    eState := E_ZoneState.ZONE_FAULT;
+                END_IF;
+
+            E_ZoneState.ZONE_WAIT_TRANSFER:
+                xTransferRequest := TRUE;
+                IF xDownstreamReady AND xRouteReady THEN
+                    xTransferPulse := TRUE;
+                    eState := E_ZoneState.ZONE_IDLE;
+                END_IF;
+
+            E_ZoneState.ZONE_FAULT:
+                xFault := TRUE;
+
+        ELSE
+            xFault := TRUE;
+            eState := E_ZoneState.ZONE_FAULT;
+        END_CASE;
+    END_IF;
+END_IF;
+
+IF xManualMode THEN
+    xReadyToReceive := FALSE;
+END_IF;]]></ST>
+    </Implementation>
+    <ObjectProperties />
+  </POU>
+</TcPlcObject>
