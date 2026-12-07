@@ -1,0 +1,14 @@
+# TwinCAT generated files and local state
+.vs/
+**/_Boot/
+**/_Libraries/
+**/_CompileInfo/
+**/bin/
+**/obj/
+*.tpy
+*.tmc
+*.user
+*.suo
+*.dmp
+*.bak
+__pycache__/
